@@ -1,0 +1,25 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'br.panela.bolso'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'br.panela.bolso'
+        minSdk 24
+        targetSdk 34
+        versionCode (project.findProperty('vCode') ?: '1').toInteger()
+        versionName "1.${project.findProperty('vCode') ?: '0'}"
+    }
+    signingConfigs {
+        main {
+            storeFile file('../keystore/panela.jks')
+            storePassword 'panela123'
+            keyAlias 'panela'
+            keyPassword 'panela123'
+        }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.main }
+        release { minifyEnabled false; signingConfig signingConfigs.main }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

@@ -1,0 +1,56 @@
+name: Publicar app e gerar APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: publicar
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparar endereço de atualização e cópia offline
+        run: |
+          OWNER=$(echo "${GITHUB_REPOSITORY%%/*}" | tr 'A-Z' 'a-z')
+          REPO="${GITHUB_REPOSITORY##*/}"
+          sed -i "s#__UPDATE_URL__#https://${OWNER}.github.io/${REPO}/#" app/src/main/java/br/panela/bolso/MainActivity.java
+          cp web/index.html app/src/main/assets/index.html
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: gradle assembleRelease --no-daemon -PvCode=${{ github.run_number }}
+      - run: cp app/build/outputs/apk/release/app-release.apk PanelaDeBolso.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PanelaDeBolso-apk
+          path: PanelaDeBolso.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: Panela de Bolso (versão ${{ github.run_number }})
+          files: PanelaDeBolso.apk
+  site:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+      - id: deploy
+        uses: actions/deploy-pages@v4
