@@ -8,12 +8,13 @@ const MODEL = process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5';
 const UA = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36';
 
 /* ---------- armazenamento ---------- */
-let pool = null; const mem = [];
+let pool = null, dbReady = !process.env.DATABASE_URL; const mem = [];
 async function initDb() {
   if (!process.env.DATABASE_URL) { console.log('Sem DATABASE_URL: guardando na memória (some ao reiniciar).'); return; }
   const { Pool } = require('pg'); const url = process.env.DATABASE_URL;
-  pool = new Pool({ connectionString: url, ssl: /\.render\.com/.test(url) ? { rejectUnauthorized: false } : false, max: 4 });
-  await pool.query('create table if not exists posts(id text primary key, author text not null, recipe jsonb not null, token_hash text not null, created timestamptz not null default now())');
+  const np = new Pool({ connectionString: url, ssl: /\.render\.com/.test(url) ? { rejectUnauthorized: false } : false, max: 4 });
+  await np.query('create table if not exists posts(id text primary key, author text not null, recipe jsonb not null, token_hash text not null, created timestamptz not null default now())');
+  pool = np;
 }
 const sha = t => crypto.createHash('sha256').update(String(t)).digest('hex');
 async function listPosts() {
@@ -187,6 +188,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (req.method === 'OPTIONS') { res.writeHead(204, CORS); return res.end(); }
     if (u.pathname === '/api/health') return send(res, 200, { ok: true, db: !!pool, ia: !!KEY });
+    if (!dbReady && u.pathname.startsWith('/api/posts')) return send(res, 503, { error: 'O banco de dados está iniciando. Tente de novo em alguns segundos.' });
     if (u.pathname === '/api/posts' && req.method === 'GET') { const rows = await listPosts(); return send(res, 200, { posts: rows.map(p => ({ id: p.id, author: p.author, created: p.created, recipe: p.recipe })) }); }
     if (u.pathname === '/api/posts' && req.method === 'POST') {
       if (limited('post:' + ip, 10, 3600000)) return send(res, 429, { error: 'Muitas publicações seguidas. Tente de novo mais tarde.' });
@@ -209,5 +211,9 @@ const server = http.createServer(async (req, res) => {
     send(res, 404, { error: 'Não encontrado.' });
   } catch (e) { console.error(e); send(res, 500, { error: e.message || 'Erro interno' }); }
 });
-initDb().then(() => server.listen(PORT, () => console.log('Servidor na porta ' + PORT))).catch(e => { console.error('Falha no banco:', e.message); process.exit(1); });
+server.listen(PORT, () => console.log('Servidor na porta ' + PORT));
+(async function conectar(n) {
+  try { await initDb(); dbReady = true; console.log('Banco pronto.'); }
+  catch (e) { console.error('Banco indisponível (' + e.message + '), tentando de novo...'); pool = null; if (n < 60) setTimeout(() => conectar(n + 1), 5000); }
+})(0);
 module.exports = { heuristic, parseIngredient, fromJsonLd, cleanRecipe };
