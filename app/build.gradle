@@ -1,4 +1,5 @@
 plugins { id 'com.android.application' }
+def vc = (project.findProperty('vCode') ?: '1').toString().toInteger()
 android {
     namespace 'br.panela.bolso'
     compileSdk 34
@@ -6,8 +7,8 @@ android {
         applicationId 'br.panela.bolso'
         minSdk 24
         targetSdk 34
-        versionCode (project.findProperty('vCode') ?: '1').toInteger()
-        versionName "1.${project.findProperty('vCode') ?: '0'}"
+        versionCode = vc
+        versionName = "1." + vc
     }
     signingConfigs {
         main {
